@@ -1,0 +1,47 @@
+{
+  "env": {
+    "BASH_DEFAULT_TIMEOUT_MS": "600000",
+    "BASH_MAX_TIMEOUT_MS": "600000"
+  },
+  "permissions": {
+    "defaultMode": "default",
+    "allow": [
+      "Bash(bash scripts/ce-status.sh)",
+      "Bash(bash scripts/ce-wait.sh)",
+      "Bash(bash scripts/ce-wait.sh:*)",
+      "Bash(bash scripts/ce-run.sh --check)",
+      "Bash(bash scripts/ce-run.sh --check:*)",
+      "Bash(bash scripts/ce-teardown-and-prove.sh --prove)",
+      "Bash(git -C ~/Documents/GitHub/cloudera-ce-aws merge-base:*)",
+      "Read(./**)"
+    ],
+    "deny": [
+      "Bash(ansible-navigator:*)",
+      "Bash(terraform:*)",
+      "Bash(aws:*)",
+      "Bash(rm:*)",
+      "Bash(tmux kill-session:*)",
+      "Bash(tmux kill-server:*)",
+      "Bash(docker rm:*)",
+      "Bash(docker stop:*)",
+      "Bash(docker kill:*)",
+      "Read(~/Documents/GitHub/cloudera-ce-aws/config-srm-ce.yml)",
+      "Read(~/license.txt)",
+      "Edit(~/Documents/GitHub/cloudera-ce-aws/**)",
+      "Write(~/Documents/GitHub/cloudera-ce-aws/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/card-commands-only.sh" }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/keep-watching.sh" }]
+      }
+    ]
+  }
+}

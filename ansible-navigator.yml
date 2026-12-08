@@ -1,0 +1,73 @@
+# Copyright 2026 Cloudera, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# The navigator settings for scripts/ce-run.sh. They are the fork's ansible-navigator.yml with the
+# machine-specific parts taken out: the license path and the fork clone's path come from the
+# environment (CDP_LICENSE_FILE, CE_REPO; scripts/env.sh sets both), and the image is pinned by digest.
+# Every run starts in the fork clone, so inventory.yml and runs/ are relative to it.
+---
+
+ansible-navigator:
+  playbook-artifact:
+    save-as: "runs/{playbook_name}-{time_stamp}.json"
+
+  ansible-runner:
+    artifact-dir: runs
+    rotate-artifacts-count: 3
+
+  logging:
+    level: debug
+    append: false
+
+  ansible:
+    inventory:
+      entries:
+        - inventory.yml
+
+  execution-environment:
+    enabled: true
+    environment-variables:
+      pass:
+        - AWS_ACCESS_KEY_ID
+        - AWS_SECRET_ACCESS_KEY
+        - AWS_SESSION_TOKEN
+        - CDP_LICENSE_FILE
+        # Optional pre-existing SSH key
+        # - SSH_PRIVATE_KEY_FILE
+      set:
+        ANSIBLE_SSH_CONTROL_PATH: "/dev/shm/cp%%h-%%p-%%r"
+        ANSIBLE_CALLBACK_WHITELIST: "ansible.posix.profile_tasks"
+        ANSIBLE_GATHERING: "smart"
+        ANSIBLE_DEPRECATION_WARNINGS: false
+        ANSIBLE_HOST_KEY_CHECKING: false
+        ANSIBLE_SSH_RETRIES: 10
+    # ghcr.io/cloudera-labs/cloudera-ce-aws:1.0.0 by its manifest-list digest (amd64 and arm64), so
+    # every run uses the same image. Change it on purpose.
+    image: ghcr.io/cloudera-labs/cloudera-ce-aws@sha256:ddd6b4d66d1be37468d68c44f58af507907a1838a8820b68c2bc6b0bad64417d
+    pull:
+      policy: missing
+    volume-mounts:
+      - src: "${CDP_LICENSE_FILE}"
+        dest: "${CDP_LICENSE_FILE}"
+      # Image drift: a JDK version regex that fails on a four-part version, and the Caddy role's COPR
+      # install. See patches/ in the fork. CE_REPO is the fork clone's path.
+      - src: "${CE_REPO}/patches/jdk_facts.py"
+        dest: "/usr/share/ansible/collections/ansible_collections/cloudera/exe/plugins/modules/jdk_facts.py"
+      - src: "${CE_REPO}/patches/RedHat-pre.yml"
+        dest: "/usr/share/ansible/collections/ansible_collections/cloudera/exe/roles/caddy/tasks/RedHat-pre.yml"
+      # Optional pre-existing SSH key
+      # - src: "${SSH_PRIVATE_KEY_FILE}"
+      #   dest: "${SSH_PRIVATE_KEY_FILE}"
+    container-options:
+      - "--network=host"

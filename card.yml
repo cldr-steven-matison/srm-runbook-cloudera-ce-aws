@@ -1,0 +1,112 @@
+# The run, as steps for the agent. Run `steps` top to bottom; each `next` names the one after it.
+# Every command runs from the root of this repo.
+#
+# Per step:
+#   run        the one command for the step; nothing else is run for it
+#   needs_yes  true: the user approves this exact command at the permission prompt. A retry is a new yes.
+#   human      a step only the user does: show `note`, then wait for the user to say it is done
+#   detached   the command returns at once; then run `watch` again and again until a `success` or
+#              `failure` string appears in its output
+#   max_wall   report to the user after this long; never kill a run
+#   evidence   what goes in the step's report
+#   on_failure a handler in `handlers`, or stop: report the line to the user and do nothing else
+
+card: cloudera-ce-aws
+readme: README.md
+never:
+  - run ansible-navigator, terraform, aws or a playbook yourself; only the commands below
+  - start a step while tmux session srmce exists, or kill that session
+  - delete AWS resources, or touch tf_cluster_aws/terraform.tfstate
+  - create, copy or edit a license file
+  - read, print or paste a password or the repo credentials
+  - run a needs_yes command that the user has not approved
+
+steps:
+  - id: prereqs
+    human: true
+    note: >-
+      The user: Docker Desktop running; aws sso login --profile cldr-se ; the Mac on AC power with the lid
+      open; the VPN in one state (connected or not) from here to the prove step.
+    next: fork
+
+  - id: fork
+    run: git -C ~/Documents/GitHub/cloudera-ce-aws merge-base --is-ancestor 2d4f617 HEAD && echo "fork ok"
+    needs_yes: false
+    success: ["fork ok"]
+    on_failure: stop
+    next: preflight
+
+  - id: preflight
+    run: bash scripts/ce-run.sh --check
+    needs_yes: false
+    success: ["preflight ok"]
+    failure: ["PREFLIGHT FAILED:"]
+    on_failure: stop
+    next: deploy
+
+  - id: deploy
+    run: bash scripts/ce-run.sh
+    needs_yes: true           # about $3.5/h from here
+    launched: ["launched: ansible-navigator run playbooks/infrastructure.yml"]
+    detached: true
+    watch: bash scripts/ce-wait.sh
+    success: ["RUN END", "status=successful"]
+    success_all: true         # the RUN END line, not an older artifact
+    failure: ["status=failed"]
+    max_wall: 6h              # about 3 h 15 min of playbooks
+    on_failure: diagnose
+    evidence: the RUN END line, the last play and task, the PLAY RECAP lines
+    next: nifi-access
+
+  - id: nifi-access
+    run: bash scripts/ce-nifi-access.sh
+    needs_yes: true           # restarts Knox (about 45 s) and edits Ranger policies
+    success: ["nifi access ok"]
+    failure: ["NIFI ACCESS FAILED:"]
+    on_failure: stop
+    evidence: the whole output
+    next: verify
+
+  - id: verify
+    run: bash scripts/ce-status.sh
+    needs_yes: false
+    success:
+      - "cluster ozone-base-cluster: GOOD_HEALTH"
+      - "NiFi nodes connected: 4 of 4"
+    success_all: true         # BAD or CONCERNING for a few minutes after First Run is normal: run it again in 10 minutes
+    on_failure: stop
+    evidence: the whole output
+    next: teardown
+
+  - id: teardown
+    run: bash scripts/ce-teardown-and-prove.sh
+    needs_yes: true
+    launched: ["launched: infrastructure-teardown.yml"]
+    detached: true
+    watch: bash scripts/ce-wait.sh
+    success: ["TEARDOWN END", "clean"]
+    success_all: true
+    failure: ["LEFTOVERS"]
+    max_wall: 30m             # about 5 min
+    on_failure: stop          # leftovers are released or deleted by id only on the user's yes
+    evidence: the TEARDOWN END line
+    next: prove
+
+  - id: prove
+    run: bash scripts/ce-teardown-and-prove.sh --prove
+    needs_yes: false
+    success: ["EC2=0 EBS=0 VPC=0 EIP(tagged)=0 EIP(named)=0"]
+    on_failure: stop
+    evidence: the proof line
+    next: end
+
+handlers:
+  - id: diagnose
+    run: bash scripts/ce-status.sh
+    needs_yes: false
+    note: >-
+      Report the last play, task and fatal line to the user, with the README "When it stops" row that
+      matches, if one does. A resume is the failed playbook and every one after it, for example
+      bash scripts/ce-run.sh cms ozone-nifi-cluster , and needs the user's yes. A failure with no matching
+      row: report it, do not resume.
+    next: stop

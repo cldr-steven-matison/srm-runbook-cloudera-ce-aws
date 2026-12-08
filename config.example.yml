@@ -1,0 +1,25 @@
+---
+# The per-run config. Copy it to ~/Documents/GitHub/cloudera-ce-aws/config-srm-ce.yml, chmod 600,
+# list it in that clone's .git/info/exclude (it holds a plaintext password), and fill the CHANGEME values.
+# scripts/ce-run.sh passes it to every playbook as -e @config-srm-ce.yml.
+
+name_prefix: "srmce"                  # 4-7 chars, [a-z][a-z0-9-]; also the AWS deployment tag the teardown proof counts
+infra_region: "us-east-2"
+owner_email: "CHANGEME"
+
+# Letters and digits only. CM, FreeIPA and the database admin receive it inside basic-auth URLs,
+# where @ # / : break the URL, and the failing task hides its output.
+common_password: "CHANGEME"
+
+# group_vars declares it twice and the last one wins, which is true. Pin it off.
+enable_prometheus: false
+
+# The archive moved the CDH parcel from p0.77083870 to p10000.82216952.
+cloudera_parcels:
+  CDH: "7.3.2-1.cdh7.3.2.p10000.82216952"
+
+# The two archive.cloudera.com repo credentials. Replace both CHANGEME values with the output of
+#   python3 ~/Documents/GitHub/srm-runbook-cloudera-ce-aws/scripts/license-creds.py
+# cms.yml then never derives them per host.
+cloudera_manager_repo_username: "CHANGEME"
+cloudera_manager_repo_password: "CHANGEME"
